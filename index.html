@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#B4EDC8">
+<title>Pantau Hafalan Santri</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap">
+<link rel="icon" href="logo.baru.png">
+<link rel="stylesheet" href="style.css">
+
+</head>
+<body>
+<div class="shell">
+
+  <!-- SIDEBAR (di HP menjadi bar atas + menu bawah) -->
+  <aside class="side">
+    <div class="brand">
+      <img class="logo" src="logo.baru.png" alt="Logo">
+      <h1>Pantau Hafalan Santri</h1>
+    </div>
+    <nav class="tabs" aria-label="Menu utama">
+      <a href="#beranda" data-r="beranda">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M10 19.5v-5h4v5"/></svg>
+        <span>Beranda</span>
+      </a>
+      <a href="#santri" data-r="santri">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.7a3.5 3.5 0 0 1 0 6.6"/><path d="M18 14.8c2 .7 3.2 2.4 3.5 5.2"/></svg>
+        <span>Santri</span>
+      </a>
+      <a href="#setoran" data-r="setoran">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5C4 4.7 4.7 4 5.5 4H11v16H5.5C4.7 20 4 19.3 4 18.5z"/><path d="M20 5.5c0-.8-.7-1.5-1.5-1.5H13v16h5.5c.8 0 1.5-.7 1.5-1.5z"/></svg>
+        <span>Setoran</span>
+      </a>
+      <span class="ink" aria-hidden="true"></span>
+    </nav>
+    <div class="side-foot ar" dir="rtl" aria-hidden="true">بسم الله الرحمن الرحيم</div>
+  </aside>
+
+  <!-- KONTEN -->
+  <main class="main">
+    <header class="top">
+      <div><h2 id="judul">Ringkasan</h2><p id="tgl"></p></div>
+      <div class="status" id="status" data-m="loading"><i></i><span>Memuat data…</span></div>
+    </header>
+    <div id="banner"></div>
+
+    <!-- BERANDA -->
+    <section id="v-beranda" hidden>
+      <div class="tiles" id="tiles"></div>
+      <div class="cols">
+        <div>
+          <div class="panel">
+            <div class="ph"><h2>Halaman disetor, 14 hari terakhir</h2>
+              <div class="legend"><span><i style="background:var(--zi)"></i>Ziyadah (hafalan baru)</span><span><i style="background:var(--mu)"></i>Murajaah (mengulang)</span></div></div>
+            <div id="chart"></div>
+          </div>
+          <div class="panel">
+            <div class="ph"><h2>Progres hafalan</h2>
+              <select class="mini" id="sort" aria-label="Urutkan santri">
+                <option value="nama">Urut nama</option><option value="hafalan">Hafalan terbanyak</option><option value="lama">Paling lama tak setor</option>
+              </select></div>
+            <div id="progres"></div>
+          </div>
+        </div>
+        <div class="panel">
+          <h2 style="margin-bottom:12px">Setoran terbaru</h2><div class="log" id="terbaru"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SANTRI -->
+    <section id="v-santri" hidden>
+      <div class="panel" id="addSantriPanel">
+        <details id="addSantriBox">
+          <summary style="cursor:pointer;font-weight:600">Tambah santri</summary>
+          <form class="f" id="fSantri" style="margin-top:16px" novalidate>
+            <div class="fld"><label for="sNama">Nama santri</label><input id="sNama" required maxlength="60" autocomplete="off"></div>
+            <div class="fld"><label for="sHalaqah">Halaqah / kelas</label><input id="sHalaqah" maxlength="40" list="dlHalaqah" autocomplete="off"><datalist id="dlHalaqah"></datalist></div>
+            <div class="fld"><label for="sTarget">Target ziyadah per bulan (halaman)</label><input id="sTarget" type="number" min="1" max="100" value="20"></div>
+            <div class="fld" style="justify-content:flex-end"><button class="btn pri" type="submit">Simpan santri</button></div>
+            <div class="msg full" id="mSantri" role="status"></div>
+          </form>
+        </details>
+      </div>
+      <div class="split">
+        <div id="santriGrid" class="cards"></div>
+        <div id="detail"></div>
+      </div>
+    </section>
+
+    <!-- SETORAN -->
+    <section id="v-setoran" hidden>
+      <div class="cols">
+        <div class="panel" id="formPanel">
+          <h2 style="margin-bottom:14px">Catat setoran</h2>
+          <form class="f" id="fSetoran" novalidate>
+            <div class="fld"><label for="tSantri">Santri</label><select id="tSantri" required></select></div>
+            <div class="fld"><label for="tTanggal">Tanggal</label><input id="tTanggal" type="date" required></div>
+            <div class="fld full"><label id="lJenis">Jenis setoran</label>
+              <div class="seg" role="radiogroup" aria-labelledby="lJenis">
+                <label><input type="radio" name="jenis" value="ziyadah" checked>Ziyadah</label>
+                <label><input type="radio" name="jenis" value="murajaah">Murajaah</label>
+              </div></div>
+            <div class="fld full"><label for="tSurah">Surah</label><select id="tSurah"></select></div>
+            <div class="fld"><label for="tDari">Dari ayat</label><input id="tDari" type="number" min="1" value="1"></div>
+            <div class="fld"><label for="tSampai">Sampai ayat</label><input id="tSampai" type="number" min="1" value="1"></div>
+            <div class="fld"><label for="tJuz">Juz</label><select id="tJuz"></select></div>
+            <div class="fld"><label for="tHal">Jumlah halaman</label><input id="tHal" type="number" min="0.25" max="20" step="0.25" value="1"></div>
+            <div class="fld full"><label id="lNilai">Kelancaran</label>
+              <div class="seg" role="radiogroup" aria-labelledby="lNilai">
+                <label><input type="radio" name="nilai" value="lancar" checked>Lancar</label>
+                <label><input type="radio" name="nilai" value="cukup">Cukup</label>
+                <label><input type="radio" name="nilai" value="ulang">Perlu diulang</label>
+              </div></div>
+            <div class="fld full"><label for="tCatatan">Catatan ustadz (opsional)</label><textarea id="tCatatan" maxlength="300"></textarea></div>
+            <div class="full" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><button class="btn pri" type="submit">Simpan setoran</button><span class="hint">1 halaman = 1 muka mushaf Madinah (604 halaman, 20 per juz).</span></div>
+            <div class="msg full" id="mSetoran" role="status"></div>
+          </form>
+        </div>
+        <div class="panel">
+          <div class="ph"><h2>Riwayat</h2>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <select class="mini" id="fS" aria-label="Filter santri"></select>
+              <select class="mini" id="fJ" aria-label="Filter jenis"><option value="">Semua jenis</option><option value="ziyadah">Ziyadah</option><option value="murajaah">Murajaah</option></select>
+            </div></div>
+          <div class="log" id="riwayat"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script src="script.js"></script>
+</body>
+</html>
