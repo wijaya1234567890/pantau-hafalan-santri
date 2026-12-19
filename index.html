@@ -13,6 +13,29 @@
 
 </head>
 <body>
+
+<!-- HALAMAN MASUK -->
+<section id="v-login" class="login" hidden>
+  <div class="login-card">
+    <div class="login-brand">
+      <img class="logo" src="logo.baru.png" alt="Logo">
+      <div><h1>Pantau Hafalan Santri</h1><p>Masuk untuk mengelola data hafalan</p></div>
+    </div>
+    <form id="fLogin" novalidate>
+      <div class="fld"><label for="lUser">Nama pengguna</label><input id="lUser" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="32"></div>
+      <div class="fld"><label for="lPass">Kata sandi</label><input id="lPass" type="password" autocomplete="current-password" maxlength="200"></div>
+      <label class="chk"><input type="checkbox" id="lShow">Tampilkan kata sandi</label>
+      <button class="btn pri wide" id="btnMasuk" type="submit">Masuk</button>
+      <div class="msg" id="mLogin" role="alert"></div>
+    </form>
+    <div class="or"><span>atau</span></div>
+    <button class="btn wide" id="btnTamu" type="button">Lanjut sebagai pengunjung</button>
+    <p class="hint center">Pengunjung hanya bisa melihat data, tidak bisa mengubahnya.</p>
+    <div class="ar login-ar" dir="rtl" aria-hidden="true">بسم الله الرحمن الرحيم</div>
+  </div>
+</section>
+
+<div id="app" hidden>
 <div class="shell">
 
   <!-- SIDEBAR (di HP menjadi bar atas + menu bawah) -->
@@ -43,7 +66,10 @@
   <main class="main">
     <header class="top">
       <div><h2 id="judul">Ringkasan</h2><p id="tgl"></p></div>
-      <div class="status" id="status" data-m="loading"><i></i><span>Memuat data…</span></div>
+      <div class="hr">
+        <div class="status" id="status" data-m="loading"><i></i><span>Memuat data…</span></div>
+        <div class="akun"><span class="who" id="akunNama"></span><button class="btn" id="akunBtn" type="button">Keluar</button></div>
+      </div>
     </header>
     <div id="banner"></div>
 
@@ -131,6 +157,7 @@
       </div>
     </section>
   </main>
+</div>
 </div>
 
 <script src="script.js"></script>

@@ -31,9 +31,7 @@ var SURAH=[
 ["Al-Masad","المسد",5],["Al-Ikhlash","الإخلاص",4],["Al-Falaq","الفلق",5],["An-Nas","الناس",6]
 ];
 
-var LS='hafalan-santri-lokal';
-var S={santri:[],setoran:[],mode:'loading',ready:false,canWrite:true,sel:null,sort:'nama',fS:'',fJ:'',got:{santri:false,setoran:false}};
-var db=null;
+var S={santri:[],setoran:[],mode:'loading',ready:false,canWrite:false,user:null,sel:null,sort:'nama',sig:null,err:''};
 
 /* ---------- tanggal ---------- */
 function ymd(d){var m=d.getMonth()+1,k=d.getDate();return d.getFullYear()+'-'+(m<10?'0':'')+m+'-'+(k<10?'0':'')+k}
@@ -83,44 +81,51 @@ function makeSample(){
   return {santri:santri,setoran:setoran};
 }
 
-/* ---------- penyimpanan ---------- */
-function saveLocal(){try{localStorage.setItem(LS,JSON.stringify({santri:S.santri,setoran:S.setoran}))}catch(e){}}
+/* ---------- penyimpanan (server sendiri, tanpa Firebase) ---------- */
+function api(method,url,body){
+  var opt={method:method,credentials:'same-origin',headers:{}};
+  if(body!==undefined){opt.headers['Content-Type']='application/json';opt.body=JSON.stringify(body)}
+  return fetch(url,opt).then(function(r){
+    return r.json().catch(function(){return {}}).then(function(j){
+      if(!r.ok){
+        var e=new Error(j.error||'Permintaan gagal. Coba lagi.');e.status=r.status;
+        if(r.status===401&&S.user&&url!=='/api/login'){sesiHabis()}
+        throw e;
+      }
+      return j;
+    });
+  },function(){var e=new Error('Server tidak bisa dihubungi. Periksa koneksi internet lalu coba lagi.');e.status=0;throw e});
+}
 function cleanRec(o){var c={};Object.keys(o).forEach(function(k){if(k!=='id')c[k]=o[k]});return c}
+function upsertLocal(col,rec){var a=S[col],i=a.findIndex(function(x){return x.id===rec.id});if(i<0)a.push(rec);else a[i]=rec}
 function putDoc(col,rec){
-  if(db){return db.collection(col).doc(rec.id).set(cleanRec(rec))}
-  var a=S[col],i=a.findIndex(function(x){return x.id===rec.id});
-  if(i<0)a.push(rec);else a[i]=rec;
-  saveLocal();renderAll();return Promise.resolve();
+  return api('PUT','/api/'+col+'/'+encodeURIComponent(rec.id),cleanRec(rec)).then(function(r){upsertLocal(col,r.record||rec);renderAll()});
 }
 function delDoc(col,id){
-  if(db){return db.collection(col).doc(id).delete()}
-  S[col]=S[col].filter(function(x){return x.id!==id});saveLocal();renderAll();return Promise.resolve();
-}
-function enterLocal(){
-  if(S.ready)return;
-  var st=null;try{st=JSON.parse(localStorage.getItem(LS)||'null')}catch(e){}
-  var d=st&&st.santri?st:makeSample();
-  S.santri=d.santri;S.setoran=d.setoran||[];
-  S.mode='local';S.ready=true;renderAll();
-}
-var unsubs=[],auth=null,loginMsg='';
-function sub(col){
-  var off=db.collection(col).onSnapshot(function(snap){
-    S[col]=snap.docs.map(function(d){var o=d.data()||{};o.id=d.id;return o});
-    S.got[col]=true;
-    if(S.got.santri&&S.got.setoran){S.mode='cloud';S.ready=true}
+  return api('DELETE','/api/'+col+'/'+encodeURIComponent(id)).then(function(){
+    S[col]=S[col].filter(function(x){return x.id!==id});
+    if(col==='santri')S.setoran=S.setoran.filter(function(t){return t.santriId!==id});
     renderAll();
-  },function(err){
-    loginMsg=(err&&err.code==='permission-denied')?'Email ini belum diizinkan membuka data. Hubungi pengelola.':'Data tidak bisa dimuat. Periksa koneksi internet lalu coba lagi.';
-    stopCloud();
-    if(auth)auth.signOut();
   });
-  unsubs.push(off);
 }
-function stopCloud(){
-  unsubs.forEach(function(f){try{f()}catch(e){}});unsubs=[];db=null;
-  S.santri=[];S.setoran=[];S.ready=false;S.mode='loading';S.got={santri:false,setoran:false};S.sel=null;
+function loadData(){
+  return api('GET','/api/data').then(function(d){
+    var sig=JSON.stringify(d),sama=S.ready&&sig===S.sig;
+    S.sig=sig;S.mode='server';
+    if(sama){setStatus();return}
+    S.santri=d.santri||[];S.setoran=d.setoran||[];S.ready=true;
+    if(S.sel&&!S.santri.some(function(s){return s.id===S.sel}))S.sel=null;
+    renderAll();
+  });
 }
+var pollT=null;
+function startPoll(){
+  stopPoll();
+  pollT=setInterval(function(){if(document.hidden||!S.ready)return;loadData().catch(function(){S.mode='offline';setStatus()})},20000);
+}
+function stopPoll(){if(pollT){clearInterval(pollT);pollT=null}}
+document.addEventListener('visibilitychange',function(){if(!document.hidden&&pollT&&S.ready)loadData().catch(function(){})});
+
 
 /* ---------- hitungan ---------- */
 function stat(s){
@@ -156,19 +161,29 @@ function sorted(){return S.setoran.slice().sort(function(a,b){return a.tanggal<b
 
 /* ---------- render ---------- */
 function setStatus(){
-  var el=$('#status'),t=S.mode==='cloud'?'Tersimpan di cloud, dibagikan ke semua pengguna yang masuk':S.mode==='local'?'Mode lokal: hanya tersimpan di peramban ini':'Memuat data…';
-  el.dataset.m=S.mode;el.lastChild.textContent=t;
+  var el=$('#status'),t,m;
+  if(S.mode==='offline'){m='loading';t='Terputus dari server, mencoba lagi…'}
+  else if(S.mode==='error'){m='loading';t='Data gagal dimuat'}
+  else if(!S.ready){m='loading';t='Memuat data…'}
+  else if(S.user){m='cloud';t='Tersimpan di server, dibagikan ke semua pengguna'}
+  else{m='local';t='Mode pengunjung: hanya bisa melihat'}
+  el.dataset.m=m;el.lastChild.textContent=t;
+  $('#akunNama').textContent=S.user?S.user.username:'Pengunjung';
+  var bt=$('#akunBtn');bt.textContent=S.user?'Keluar':'Masuk';bt.className='btn'+(S.user?'':' pri');
 }
 function renderBanner(){
   var h='',hasContoh=S.santri.some(function(s){return s.contoh});
-  if(!S.canWrite)h+='<div class="banner"><span>Anda membuka halaman ini dengan akses lihat saja. Perubahan data hanya bisa dilakukan oleh pengelola.</span></div>';
+  if(S.mode==='error')h+='<div class="banner"><span>'+esc(S.err||'Data tidak bisa dimuat.')+'</span><button class="btn" id="coba">Coba lagi</button></div>';
+  else if(!S.canWrite)h+='<div class="banner"><span>Anda membuka halaman ini sebagai <b>pengunjung</b>, jadi data hanya bisa dilihat. Masuk dengan akun pengelola untuk mengubah data.</span><button class="btn pri" id="bannerMasuk">Masuk</button></div>';
   if(S.ready&&hasContoh&&S.canWrite)h+='<div class="banner"><span><b>Data contoh.</b> Nama dan setoran di bawah hanya contoh agar Anda bisa mencoba tampilannya.</span><button class="btn" id="hapusContoh">Hapus data contoh</button></div>';
   $('#banner').innerHTML=h;
   var b=$('#hapusContoh');if(b)b.onclick=hapusContoh;
+  b=$('#bannerMasuk');if(b)b.onclick=keLogin;
+  b=$('#coba');if(b)b.onclick=muatAwal;
 }
 function emptyState(){
   var acts=S.canWrite?'<div class="acts"><a class="btn pri" href="#santri" style="text-decoration:none">Tambah santri</a><button class="btn" data-act="contoh">Muat data contoh</button></div>':'';
-  return '<div class="empty"><b>Belum ada data santri</b>Tambahkan santri dulu, lalu catat setoran hafalan mereka.'+acts+'</div>';
+  return '<div class="empty"><b>Belum ada data santri</b>'+(S.canWrite?'Tambahkan santri dulu, lalu catat setoran hafalan mereka.':'Pengelola belum menambahkan data santri.')+acts+'</div>';
 }
 function bindEmpty(root){var b=root.querySelector('[data-act="contoh"]');if(b)b.onclick=muatContoh}
 
@@ -279,16 +294,16 @@ function renderDetail(){
   for(j=1;j<=30;j++){var v=Math.min(1,(x.juz[j]||0)/20);cells+='<div style="--p:'+v+';--i:'+j+'" data-full="'+(v>=1?1:0)+'" title="Juz '+j+': '+nf((x.juz[j]||0))+' dari 20 halaman">'+j+'</div>'}
   var rec=sorted().filter(function(t){return t.santriId===s.id}).slice(0,6);
   D.innerHTML='<div class="panel"><div class="ph"><div><h2>'+esc(s.nama)+'</h2><span class="muted small">'+esc(s.halaqah||'Tanpa halaqah')+' · target '+nf(s.target||0)+' halaman per bulan</span></div>'+
-    '<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn pri" style="text-decoration:none" href="#setoran" id="catat">Catat setoran</a>'+(S.canWrite?'<button class="btn danger" id="hpsS">Hapus santri</button>':'')+'</div></div>'+
+    '<div style="display:flex;gap:8px;flex-wrap:wrap">'+(S.canWrite?'<a class="btn pri" style="text-decoration:none" href="#setoran" id="catat">Catat setoran</a><button class="btn danger" id="hpsS">Hapus santri</button>':'')+'</div></div>'+
     '<div class="kv"><div><span class="label">Total hafalan</span><b class="num">'+nf(x.total/20)+' juz</b></div><div><span class="label">Halaman</span><b class="num">'+nf(x.total)+' / 604</b></div><div><span class="label">Ziyadah bulan ini</span><b class="num">'+nf(x.bulan)+' hlm</b></div><div><span class="label">Terakhir setor</span><b>'+(x.last?rel(x.since):'Belum ada')+'</b></div></div>'+
     '<div class="label" style="margin-bottom:8px">Peta 30 juz (warna = porsi juz yang sudah dihafal)</div><div class="juz">'+cells+'</div>'+
     '<div class="label" style="margin:18px 0 4px">Setoran terakhir</div><div class="log">'+(rec.length?rec.map(function(t){return logItem(t,false)}).join(''):'<div class="empty">Belum ada setoran.</div>')+'</div></div>';
-  $('#catat').onclick=function(){S.pre=s.id};
+  var ct=$('#catat');if(ct)ct.onclick=function(){S.pre=s.id};
   var h=$('#hpsS');
   if(h){h.onclick=function(){
     if(h.dataset.arm!=='1'){h.dataset.arm='1';h.textContent='Klik lagi untuk menghapus';return}
-    var id=s.id;S.sel=null;
-    Promise.all([delDoc('santri',id)].concat(S.setoran.filter(function(t){return t.santriId===id}).map(function(t){return delDoc('setoran',t.id)}))).then(renderAll);
+    h.disabled=true;
+    delDoc('santri',s.id).then(function(){S.sel=null;renderAll()}).catch(function(e){h.disabled=false;h.dataset.arm='';h.textContent='Hapus santri';window.alert(e.message)});
   }}
 }
 
@@ -307,7 +322,8 @@ function renderSetoran(){
   box.innerHTML=list.length?list.slice(0,60).map(function(t){return logItem(t,true)}).join(''):'<div class="empty">Belum ada setoran yang cocok.</div>';
   box.querySelectorAll('[data-del]').forEach(function(b){b.onclick=function(){
     if(b.dataset.arm!=='1'){b.dataset.arm='1';b.textContent='Yakin?';return}
-    delDoc('setoran',b.dataset.del);
+    b.disabled=true;
+    delDoc('setoran',b.dataset.del).catch(function(e){b.disabled=false;b.dataset.arm='';b.textContent='Hapus';window.alert(e.message)});
   }});
 }
 
@@ -315,18 +331,20 @@ function renderAll(){setStatus();renderBanner();renderBeranda();renderSantri();r
 
 /* ---------- aksi ---------- */
 function muatContoh(){
-  var d=makeSample(),jobs=[];
-  d.santri.forEach(function(s){jobs.push(['santri',s])});d.setoran.forEach(function(t){jobs.push(['setoran',t])});
+  if(!S.canWrite)return;
+  var d=makeSample(),put=[];
+  d.santri.forEach(function(x){put.push({col:'santri',id:x.id,rec:cleanRec(x)})});
+  d.setoran.forEach(function(t){put.push({col:'setoran',id:t.id,rec:cleanRec(t)})});
   var b=$('[data-act="contoh"]');if(b){b.disabled=true;b.textContent='Memuat…'}
-  jobs.reduce(function(p,j){return p.then(function(){return putDoc(j[0],j[1])})},Promise.resolve()).catch(function(){});
+  api('POST','/api/bulk',{put:put,del:[]}).then(loadData).catch(function(e){if(b){b.disabled=false;b.textContent='Muat data contoh'}window.alert(e.message)});
 }
 function hapusContoh(){
   var b=$('#hapusContoh');
   if(b.dataset.arm!=='1'){b.dataset.arm='1';b.textContent='Klik lagi untuk menghapus';return}
   b.disabled=true;
-  var jobs=S.setoran.filter(function(t){return t.contoh}).map(function(t){return ['setoran',t.id]}).concat(S.santri.filter(function(s){return s.contoh}).map(function(s){return ['santri',s.id]}));
-  if(S.sel&&S.santri.some(function(s){return s.id===S.sel&&s.contoh}))S.sel=null;
-  jobs.reduce(function(p,j){return p.then(function(){return delDoc(j[0],j[1])})},Promise.resolve()).catch(function(){});
+  var del=S.setoran.filter(function(t){return t.contoh}).map(function(t){return {col:'setoran',id:t.id}}).concat(S.santri.filter(function(x){return x.contoh}).map(function(x){return {col:'santri',id:x.id}}));
+  if(S.sel&&S.santri.some(function(x){return x.id===S.sel&&x.contoh}))S.sel=null;
+  api('POST','/api/bulk',{put:[],del:del}).then(loadData).catch(function(e){b.disabled=false;b.dataset.arm='';b.textContent='Hapus data contoh';window.alert(e.message)});
 }
 function msg(el,text,ok){el.textContent=text;el.className='msg full '+(ok?'ok':'err')}
 
@@ -342,6 +360,7 @@ function initForms(){
 
   $('#fSetoran').onsubmit=function(e){
     e.preventDefault();var m=$('#mSetoran');
+    if(!S.canWrite)return;
     var sid=$('#tSantri').value;if(!sid){msg(m,'Pilih santri terlebih dulu. Tambahkan santri di menu Santri jika daftarnya kosong.');return}
     var tgl=$('#tTanggal').value;if(!tgl||tgl>TODAY){msg(m,'Isi tanggal setoran, tidak boleh melewati hari ini.');return}
     var n=SURAH[+sp.value-1][2],dari=+$('#tDari').value,smp=+$('#tSampai').value,hal=+$('#tHal').value;
@@ -349,14 +368,15 @@ function initForms(){
     if(!(hal>0&&hal<=20)){msg(m,'Jumlah halaman harus antara 0,25 dan 20.');return}
     var rec={id:newId(),santriId:sid,tanggal:tgl,jenis:$('input[name=jenis]:checked').value,juz:+$('#tJuz').value,surah:+sp.value,dari:dari,sampai:smp,halaman:hal,nilai:$('input[name=nilai]:checked').value,catatan:$('#tCatatan').value.trim()};
     msg(m,'Menyimpan…',true);
-    putDoc('setoran',rec).then(function(){msg(m,'Setoran '+nameOf(sid)+' tersimpan.',true);$('#tCatatan').value=''}).catch(function(){msg(m,'Setoran gagal disimpan. Periksa koneksi lalu coba lagi.')});
+    putDoc('setoran',rec).then(function(){msg(m,'Setoran '+nameOf(sid)+' tersimpan.',true);$('#tCatatan').value=''}).catch(function(e){msg(m,e.message||'Setoran gagal disimpan. Periksa koneksi lalu coba lagi.')});
   };
   $('#fSantri').onsubmit=function(e){
     e.preventDefault();var m=$('#mSantri'),nama=$('#sNama').value.trim();
+    if(!S.canWrite)return;
     if(!nama){msg(m,'Nama santri wajib diisi.');return}
     var tg=+$('#sTarget').value;if(!(tg>=1&&tg<=100)){msg(m,'Target per bulan harus antara 1 dan 100 halaman.');return}
     var rec={id:newId(),nama:nama,halaqah:$('#sHalaqah').value.trim(),target:tg,dasar:{}};
-    putDoc('santri',rec).then(function(){msg(m,nama+' ditambahkan.',true);$('#sNama').value='';S.sel=rec.id;renderSantri()}).catch(function(){msg(m,'Santri gagal disimpan. Coba lagi.')});
+    putDoc('santri',rec).then(function(){msg(m,nama+' ditambahkan.',true);$('#sNama').value='';S.sel=rec.id;renderSantri()}).catch(function(e){msg(m,e.message||'Santri gagal disimpan. Coba lagi.')});
   };
   syncAyat();
 }
@@ -376,53 +396,52 @@ window.addEventListener('hashchange',route);
 $('#tgl').textContent=tglPanjang(TODAY);
 initForms();route();renderAll();
 
-/* ---------- login ---------- */
-function adaFirebase(){var c=window.FIREBASE_CONFIG;return !!(c&&c.apiKey&&String(c.apiKey).indexOf('ISI')!==0)}
-function errAuth(e){
-  var k=e&&e.code;
-  if(k==='auth/invalid-credential'||k==='auth/wrong-password'||k==='auth/user-not-found')return 'Email atau kata sandi salah.';
-  if(k==='auth/invalid-email')return 'Format email tidak benar.';
-  if(k==='auth/user-disabled')return 'Akun ini dinonaktifkan. Hubungi pengelola.';
-  if(k==='auth/too-many-requests')return 'Terlalu banyak percobaan. Tunggu beberapa menit lalu coba lagi.';
-  if(k==='auth/network-request-failed')return 'Tidak ada koneksi internet.';
-  if(k==='auth/operation-not-supported-in-this-environment')return 'Buka website lewat Live Server atau hosting, bukan dengan klik dua kali file.';
-  return 'Gagal masuk. Coba lagi.';
-}
-function tampilLogin(){
-  $('#app').hidden=true;$('#akun').hidden=true;$('#status').hidden=true;$('#v-login').hidden=false;
+/* ---------- masuk & pengunjung ---------- */
+var loginMsg='';
+function setUser(u){S.user=u;S.canWrite=!!u}
+function tamuAktif(v){try{if(v===undefined)return sessionStorage.getItem('pengunjung')==='1';if(v)sessionStorage.setItem('pengunjung','1');else sessionStorage.removeItem('pengunjung')}catch(e){}return false}
+function showLogin(){
+  stopPoll();tamuAktif(false);
+  S.santri=[];S.setoran=[];S.ready=false;S.sig=null;S.sel=null;S.mode='loading';
+  $('#app').hidden=true;$('#v-login').hidden=false;
   var m=$('#mLogin');m.textContent=loginMsg;m.className='msg'+(loginMsg?' err':'');loginMsg='';
 }
-function tampilApp(u){
-  $('#v-login').hidden=true;$('#app').hidden=false;$('#status').hidden=false;
-  if(u){$('#akunEmail').textContent=u.email||'';$('#akun').hidden=false}
-  route();
+function keLogin(){loginMsg='';showLogin()}
+function sesiHabis(){setUser(null);loginMsg='Sesi Anda berakhir. Silakan masuk lagi.';showLogin()}
+function muatAwal(){
+  S.mode='loading';S.err='';renderAll();
+  loadData().then(startPoll).catch(function(e){S.mode='error';S.err=e.message;renderAll()});
 }
-function masuk(u){
-  db=firebase.firestore();S.mode='loading';
-  tampilApp(u);sub('santri');sub('setoran');renderAll();
+function enterApp(){
+  $('#v-login').hidden=true;$('#app').hidden=false;
+  window.scrollTo(0,0);route();muatAwal();
 }
-function mulaiLogin(){
-  if(!$('#fLogin')){enterLocal();renderAll();return}
-  var m=$('#mLogin');
-  if(location.protocol==='file:')$('#hintFile').hidden=false;
-  $('#keluar').onclick=function(){if(auth)auth.signOut()};
-  $('#lanjutLokal').onclick=function(){tampilApp(null);enterLocal();renderAll()};
-  if(!adaFirebase()){$('#fLogin').hidden=true;$('#loginSetup').hidden=false;tampilLogin();return}
-  if(!window.firebase){$('#fLogin').hidden=true;loginMsg='Layanan login tidak bisa dimuat. Periksa koneksi internet lalu muat ulang halaman.';tampilLogin();return}
-  firebase.initializeApp(window.FIREBASE_CONFIG);auth=firebase.auth();
-  $('#fLogin').onsubmit=function(e){
-    e.preventDefault();
-    var em=$('#lEmail').value.trim(),pw=$('#lPass').value;
-    if(!em||!pw){m.textContent='Isi email dan kata sandi.';m.className='msg err';return}
-    var b=$('#btnMasuk');b.disabled=true;m.textContent='Memeriksa…';m.className='msg';
-    auth.signInWithEmailAndPassword(em,pw).then(function(){$('#lPass').value='';m.textContent=''}).catch(function(err){m.textContent=errAuth(err);m.className='msg err'}).then(function(){b.disabled=false});
-  };
-  $('#lupa').onclick=function(){
-    var em=$('#lEmail').value.trim();
-    if(!em){m.textContent='Isi email Anda dulu, lalu klik "Lupa kata sandi?".';m.className='msg err';return}
-    auth.sendPasswordResetEmail(em).then(function(){m.textContent='Jika email terdaftar, tautan untuk mengatur ulang kata sandi sudah dikirim. Periksa kotak masuk dan folder spam.';m.className='msg ok'}).catch(function(err){m.textContent=errAuth(err);m.className='msg err'});
-  };
-  auth.onAuthStateChanged(function(u){if(u){masuk(u)}else{stopCloud();renderAll();tampilLogin()}});
+$('#lShow').onchange=function(){$('#lPass').type=this.checked?'text':'password'};
+$('#btnTamu').onclick=function(){setUser(null);tamuAktif(true);enterApp()};
+$('#akunBtn').onclick=function(){
+  if(!S.user){keLogin();return}
+  var b=this;b.disabled=true;
+  api('POST','/api/logout',{}).catch(function(){}).then(function(){b.disabled=false;setUser(null);showLogin()});
+};
+$('#fLogin').onsubmit=function(e){
+  e.preventDefault();
+  var m=$('#mLogin'),u=$('#lUser').value.trim(),p=$('#lPass').value;
+  if(!u||!p){m.textContent='Isi nama pengguna dan kata sandi.';m.className='msg err';return}
+  var b=$('#btnMasuk');b.disabled=true;m.textContent='Memeriksa…';m.className='msg';
+  api('POST','/api/login',{username:u,password:p}).then(function(r){
+    $('#lPass').value='';m.textContent='';setUser(r.user);
+    location.hash='#beranda';enterApp();
+  }).catch(function(err){m.textContent=err.message;m.className='msg err'}).then(function(){b.disabled=false});
+};
+function mulai(){
+  api('GET','/api/me').then(function(r){
+    if(r.user){setUser(r.user);enterApp()}
+    else if(tamuAktif()){setUser(null);enterApp()}
+    else showLogin();
+  }).catch(function(e){
+    loginMsg=location.protocol==='file:'?'Website ini harus dibuka lewat server (jalankan: node server.js), bukan dengan klik dua kali pada file.':e.message;
+    showLogin();
+  });
 }
-mulaiLogin();
+mulai();
 })();

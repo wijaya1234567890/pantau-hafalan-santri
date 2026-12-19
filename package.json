@@ -1,0 +1,12 @@
+{
+  "name": "pantau-hafalan-santri",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Pantau hafalan santri dengan login pengelola dan mode pengunjung",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

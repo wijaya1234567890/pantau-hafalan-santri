@@ -233,6 +233,27 @@ details[open] > form{animation:up .45s var(--ease) both}
 #v-setoran .cols{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr)}
 #riwayat{max-height:min(700px,calc(100vh - 230px));overflow-y:auto;overflow-x:hidden;padding-inline:10px;margin-inline:-10px;scrollbar-width:thin}
 
+/* ---------- Halaman masuk & akun ---------- */
+.login{min-height:100vh;display:grid;place-items:center;padding:28px 0}
+.login-card{width:min(420px,100%);background:var(--surface);border:1px solid var(--line);border-radius:26px;padding:30px 26px 24px;box-shadow:var(--sh2);display:flex;flex-direction:column;gap:16px}
+.login-brand{display:flex;align-items:center;gap:14px;min-width:0}
+.login-brand h1{font-size:1.3rem}
+.login-brand p{margin:3px 0 0;font-size:.84rem;color:var(--muted)}
+#fLogin{display:flex;flex-direction:column;gap:14px;margin-top:2px}
+#fLogin input[type=text],#fLogin input[type=password]{font-size:16px}
+.chk{display:flex;align-items:center;gap:8px;font-size:.84rem;color:var(--muted);cursor:pointer;width:fit-content}
+.chk input{width:16px;height:16px;margin:0;accent-color:var(--zi)}
+.btn.wide{width:100%;padding:12px 16px}
+.or{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:.78rem}
+.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
+.hint.center{text-align:center;margin:0}
+.login-ar{text-align:center;font-size:1.25rem;color:var(--muted);padding-top:14px;border-top:1px solid var(--line)}
+.hr{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.akun{display:flex;align-items:center;gap:10px;padding:4px 4px 4px 14px;border-radius:99px;background:rgba(255,255,255,.7);border:1px solid var(--line);backdrop-filter:blur(8px);box-shadow:var(--sh1);font-size:.8rem;font-weight:600}
+.akun .who{overflow-wrap:anywhere}
+.akun .btn{padding:5px 14px;border-radius:99px;font-size:.78rem}
+#v-setoran .cols:has(#formPanel[hidden]){grid-template-columns:minmax(0,1fr)}
+
 /* ---------- Tablet & HP ---------- */
 @media(max-width:1020px){
   .shell{grid-template-columns:minmax(0,1fr);gap:14px;padding-block:12px 110px}
